@@ -1,5 +1,31 @@
 # Changelog
 
+## [5.4.1](https://github.com/bioconda/bioconda-utils/compare/v5.4.0...v5.4.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* various fixes and improvements for rattler-build backend and general logging ([#1161](https://github.com/bioconda/bioconda-utils/issues/1161)) ([31cd68d](https://github.com/bioconda/bioconda-utils/commit/31cd68dafbfcd2b40aabadaf81acf9ff9f013829))
+
+## [5.4.0](https://github.com/bioconda/bioconda-utils/compare/v5.3.1...v5.4.0) (2026-12-05)
+
+
+### Features
+
+* bump deps 12-4-2026 ([#1163](https://github.com/bioconda/bioconda-utils/issues/1163)) ([b37fc2f](https://github.com/bioconda/bioconda-utils/commit/b37fc2f4e30e7a4a543e5e38ddfcdd885af24568))
+
+
+### Bug Fixes
+
+* keep bulk builds running after recipe render failures ([#1154](https://github.com/bioconda/bioconda-utils/issues/1154)) ([223daee](https://github.com/bioconda/bioconda-utils/commit/223daeeeb3d2eb0ea2d932648d70acd2ed1333c5))
+
+## [5.3.1](https://github.com/bioconda/bioconda-utils/compare/v5.3.0...v5.3.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* after successful build in container, chown selectively to avoid that packages where the build process has insufficient permissions (and which have not been built during this run) are chowned ([#1156](https://github.com/bioconda/bioconda-utils/issues/1156)) ([780f46e](https://github.com/bioconda/bioconda-utils/commit/780f46e009e0faf5a77ae1b99e4430157766c1e6))
+
 ## [5.3.0](https://github.com/bioconda/bioconda-utils/compare/v5.2.0...v5.3.0) (2026-11-02)
 
 

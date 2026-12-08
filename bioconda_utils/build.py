@@ -20,6 +20,7 @@ import rattler_build as rb
 from conda.exceptions import UnsatisfiableError
 from conda_build import api
 from conda_build.exceptions import DependencyNeedsBuildingError
+from rattler_build.progress import RichProgressCallback
 
 from bioconda_utils.build_failure import BuildFailureRecord
 from bioconda_utils.build_string import UnsupportedBuildString, parse_build_string
@@ -47,6 +48,7 @@ from ._types import (
     native_container_platform,
 )
 from .conda.conda_build_bridge import (
+    RecipeRenderError,
     get_conda_build_config_files,
     load_conda_build_config,
     load_first_metadata,
@@ -220,31 +222,24 @@ def build(
         return BuildResult(False, None)
 
     if linter:
-        match recipe.build_system:
-            case BuildSystem.RATTLER:
-                logger.warning(
-                    "Linting is currently only implemented for conda-build recipes. Skipping rattler-build recipe: %s",
-                    recipe,
-                )
-            case BuildSystem.CONDA:
-                logger.info("Linting recipe %s", recipe)
-                linter.clear_messages()
-                if linter.lint([recipe]):
-                    # One log record per finding instead of a single record
-                    # holding the whole report: each message stays attributable
-                    # and greppable, and the logger adds its own level and
-                    # timestamp per finding. The severity prefix inside the
-                    # message is the check's own severity, which is not always
-                    # ERROR (only ERROR-or-worse fails the build).
-                    for msg in linter.get_messages():
-                        logger.error("%s", msg.get_report_message())
-                    logger.error(
-                        "The recipe %s failed linting. See "
-                        "https://bioconda.github.io/contributor/linting.html for details.",
-                        recipe,
-                    )
-                    return BuildResult(False, None)
-                logger.info("Lint checks passed")
+        logger.info("Linting recipe %s", recipe)
+        linter.clear_messages()
+        if linter.lint([recipe]):
+            # One log record per finding instead of a single record
+            # holding the whole report: each message stays attributable
+            # and greppable, and the logger adds its own level and
+            # timestamp per finding. The severity prefix inside the
+            # message is the check's own severity, which is not always
+            # ERROR (only ERROR-or-worse fails the build).
+            for msg in linter.get_messages():
+                logger.error("%s", msg.get_report_message())
+            logger.error(
+                "The recipe %s failed linting. See "
+                "https://bioconda.github.io/contributor/linting.html for details.",
+                recipe,
+            )
+            return BuildResult(False, None)
+        logger.info("Lint checks passed")
 
     # Copy env allowing only whitelisted vars
     whitelisted_env = {
@@ -390,6 +385,7 @@ def build(
                             tool_config,
                             channels=rattler_channels,
                             output_dir=rattler_output_dir,
+                            progress_callback=RichProgressCallback(),
                         )
                         built_package_names.extend(
                             Path(p).name for p in result.packages
@@ -858,23 +854,24 @@ def build_recipes(
                 global_variants=global_variants,
                 target_platform=target_platform,
             )
-        except DivergentBuildsError as exc:
-            logger.error(
-                "BUILD ERROR: packages with divergent build strings in repository "
-                "for recipe %s. A build number bump is likely needed: %s",
-                recipe,
-                exc,
-            )
-            failed.append(recipe)
-            for pkg in nx.algorithms.descendants(subdag, name):
-                skip_dependent[pkg].append(recipe)
-            continue
-        except (UnsatisfiableError, DependencyNeedsBuildingError) as exc:
-            logger.error(
-                "BUILD ERROR: could not determine dependencies for recipe %s: %s",
-                recipe,
-                exc,
-            )
+        except (
+            DivergentBuildsError,
+            RecipeRenderError,
+            UnsatisfiableError,
+            DependencyNeedsBuildingError,
+        ) as exc:
+            if isinstance(exc, DivergentBuildsError):
+                message = (
+                    "BUILD ERROR: packages with divergent build strings in repository "
+                    "for recipe %s. A build number bump is likely needed: %s"
+                )
+            elif isinstance(exc, RecipeRenderError):
+                message = "BUILD ERROR: could not render recipe %s: %s"
+            else:
+                message = (
+                    "BUILD ERROR: could not determine dependencies for recipe %s: %s"
+                )
+            logger.error(message, recipe, exc)
             failed.append(recipe)
             for pkg in nx.algorithms.descendants(subdag, name):
                 skip_dependent[pkg].append(recipe)

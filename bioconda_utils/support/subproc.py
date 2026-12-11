@@ -14,6 +14,7 @@ import fnmatch
 import logging
 import os
 import queue
+import re
 import subprocess as sp
 from collections import deque
 from collections.abc import Sequence
@@ -23,6 +24,12 @@ from typing import Any
 from .logsetup import progress_display
 
 logger = logging.getLogger(__name__)
+
+# CSI (including color/style) and OSC (including hyperlinks).
+_ANSI_ESCAPE = re.compile(
+    r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
+    r"|(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)"
+)
 
 
 ENV_VAR_WHITELIST = [
@@ -155,7 +162,6 @@ def run(
         # A single secret passed as a bare string: wrap it so it is redacted
         # as a whole instead of being iterated character by character.
         secrets = [secrets]
-    active_secrets = secrets
 
     def pushqueue(out, pipe):
         """Reads from a pipe and pushes into a queue, pushing "None" to
@@ -166,8 +172,8 @@ def run(
 
     def redact_secrets(arg: str) -> str:
         """Redacts secrets in **arg**"""
-        if active_secrets:
-            for mitem in active_secrets:
+        if secrets:
+            for mitem in secrets:
                 if mitem:
                     arg = arg.replace(mitem, "<hidden>")
         return arg
@@ -199,7 +205,11 @@ def run(
             try:
                 for _ in range(2):  # Run until we've got both `None` tokens
                     for pipe, line in iter(logq.get, None):
-                        line = redact_secrets(line.decode(errors="replace").rstrip())
+                        line = line.decode(errors="replace").rstrip()
+                        if secrets:
+                            # Formatting can split a secret into several spans.
+                            line = _ANSI_ESCAPE.sub("", line)
+                        line = redact_secrets(line)
                         output_lines.append(line)
                         if live:
                             if pipe == proc.stdout:

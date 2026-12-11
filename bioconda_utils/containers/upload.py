@@ -55,13 +55,18 @@ def anaconda_upload(
 
     if token is None:
         token = os.environ.get("ANACONDA_TOKEN")
-        if token is None:
-            raise ValueError("Env var ANACONDA_TOKEN not found")
+    if not token:
+        raise ValueError("An upload token is required (set ANACONDA_TOKEN)")
+
+    # anaconda-client echoes its command-line arguments in failure diagnostics.
+    # BINSTAR_API_TOKEN takes precedence over ANACONDA_API_TOKEN in the client.
+    env = {**os.environ, "BINSTAR_API_TOKEN": token}
 
     logger.info("UPLOAD uploading package %s", package)
     try:
-        cmds = ["anaconda", "-t", token, "upload", package.as_posix()] + label_arg
-        run(cmds, secrets=[token])
+        cmds = ["anaconda", "upload", package.as_posix()] + label_arg
+        # Without -t, the client can prompt for login on a TTY after an auth failure.
+        run(cmds, env=env, secrets=[token], stdin=sp.DEVNULL)
         logger.info("UPLOAD SUCCESS: uploaded package %s", package)
         return True
 
